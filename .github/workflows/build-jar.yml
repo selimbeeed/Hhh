@@ -1,0 +1,52 @@
+name: Build LiquidBounce (native GUI)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      # Gets this repo (contains native-gui.patch)
+      - name: Checkout this repo
+        uses: actions/checkout@v4
+
+      # Gets the exact LiquidBounce 0.36.0 source (git-4a044c6) and applies the patch
+      - name: Get LiquidBounce source and apply patch
+        run: |
+          git clone https://github.com/CCBlueX/LiquidBounce.git lb
+          cd lb
+          git checkout 4a044c694abddae6cd3f4aa87f78c15ec752e55e
+          git submodule update --init --recursive
+          patch -p1 < ../native-gui.patch
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build
+        working-directory: lb
+        env:
+          CI: true
+        run: |
+          sudo chmod -R 777 src-theme
+          ./gradlew assemble -x test -x detekt
+
+      - name: Collect jar
+        run: |
+          mkdir -p out
+          ls -la lb/build/libs
+          JAR=$(ls lb/build/libs/liquidbounce-[0-9]*.jar | grep -v -e sources -e dev | head -n1)
+          cp "$JAR" out/
+
+      - name: Upload jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: liquidbounce-jar
+          path: out/*.jar
+          
